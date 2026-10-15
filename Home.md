@@ -1,5 +1,7 @@
 # Theseus-Quarry Wiki
 
+![Theseus-Quarry banner](images/banner.jpg)
+
 [![DeepWiki](https://deepwiki.com/badge.svg)](https://app.devin.ai/org/your-organization-d33af45a/wiki/rmems/Theseus-Quarry?branch=main)
 
 Mining-strict Rust workspace: multi-coin miner orchestration, process
@@ -11,3 +13,8 @@ telemetry as JSONL and nothing else. It is not an SNN research library.
 
 - [Home](Home) — this index
 - [Getting-Started](Getting-Started) — setup quickstart: toolchain, config, running miners and the telemetry collector
+- [Architecture](Architecture) — workspace crates, the collector loop, GPU safety scheduler, process governor and output files
+
+---
+
+*Refreshed by Wiki Keeper (Grok Bot) against main @ `3c98cc6` (2026-10-15).*

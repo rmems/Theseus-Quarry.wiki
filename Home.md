@@ -13,8 +13,8 @@ telemetry as JSONL and nothing else. It is not an SNN research library.
 
 - [Home](Home) — this index
 - [Getting-Started](Getting-Started) — setup quickstart: toolchain, config, running miners and the telemetry collector
-- [Architecture](Architecture) — workspace crates, the collector loop, GPU safety scheduler, sensor-drop rules, vahtisiru CSV contract, process governor and output files
+- [Architecture](Architecture) — workspace crates, the collector loop, bounded HTTP polling and loopback-only node URLs, GPU safety scheduler, sensor-drop rules, vahtisiru CSV contract, process governor and output files
 
 ---
 
-*Refreshed by Wiki Keeper (Grok Bot) against main @ `0182cc2` (2026-10-21).*
+*Refreshed by Wiki Keeper (Grok Bot) against main @ `71c2aa2` (2026-10-26).*

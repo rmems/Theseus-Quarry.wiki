@@ -25,7 +25,7 @@ flowchart TD
     GPU -- "allowed / throttled" --> RES["Resume tracked miners if any are paused"]
     SUSP --> POLL
     RES --> POLL
-    POLL["Poll sources concurrently:<br/>node RPC + miner HTTP APIs"] --> SYS["hwmon + RAPL (sysfs)"]
+    POLL["Poll sources concurrently:<br/>node RPC + miner HTTP APIs<br/>(1 MiB cap, per-tick probe budget)"] --> SYS["hwmon + RAPL (sysfs)"]
     SYS --> W["JsonlWriter: one rolling {stem}.jsonl per stem"]
     W --> SIG{"SIGINT / SIGTERM?"}
     SIG -- no --> LOOP
@@ -34,7 +34,7 @@ flowchart TD
 
 Each tick, `main.rs` asks the GPU scheduler for a decision, applies it through
 the process governor, writes a `gpu_sched` envelope when the decision changed,
-then polls every source with `tokio::join!` and writes one envelope per source
+then polls every HTTP source with `tokio::join!` (node sources whose URL failed the loopback check are skipped) and writes one envelope per source
 that answered. A source that fails a cycle is skipped, not written as zeros.
 
 Sources: [crates/telemetry-collector/src/main.rs](https://github.com/rmems/Theseus-Quarry/blob/0182cc2c75ab99a45b598792f9ba51af960e83f1/crates/telemetry-collector/src/main.rs)
@@ -53,12 +53,49 @@ Sources: [crates/telemetry-collector/src/main.rs](https://github.com/rmems/These
 | `sources/hwmon.rs` | AMD `k10temp` CPU temperatures (`Tctl`, `Tccd1`, `Tccd2`) from `/sys/class/hwmon` | sysfs |
 | `sources/rapl.rs` | CPU package power from `/sys/class/powercap/intel-rapl:0/energy_uj` energy deltas | sysfs |
 
-HTTP requests share one `reqwest` client with a 2 s timeout. The poll interval is
-`TELEMETRY_INTERVAL` (default 5 s). Kaspa and Verus have launch scripts under
-`scripts/`, but the collector has no Kaspa or Verus node poller; Kaspa telemetry
-comes from the BzMiner API.
+Node URLs pass a loopback check at startup (see [Bounded HTTP polling](#bounded-http-polling)).
+The poll interval is `TELEMETRY_INTERVAL` (default 5 s). Kaspa and Verus have launch
+scripts under `scripts/`, but the collector has no Kaspa or Verus node poller; Kaspa
+telemetry comes from the BzMiner API.
 
-Sources: [crates/telemetry-collector/src/main.rs](https://github.com/rmems/Theseus-Quarry/blob/0182cc2c75ab99a45b598792f9ba51af960e83f1/crates/telemetry-collector/src/main.rs), [crates/telemetry-collector/src/sources/mod.rs](https://github.com/rmems/Theseus-Quarry/blob/0182cc2c75ab99a45b598792f9ba51af960e83f1/crates/telemetry-collector/src/sources/mod.rs), [crates/telemetry-collector/src/sources/rapl.rs](https://github.com/rmems/Theseus-Quarry/blob/0182cc2c75ab99a45b598792f9ba51af960e83f1/crates/telemetry-collector/src/sources/rapl.rs)
+Sources: [crates/telemetry-collector/src/main.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/main.rs), [crates/telemetry-collector/src/sources/mod.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/mod.rs), [crates/telemetry-collector/src/sources/rapl.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/rapl.rs)
+
+## Bounded HTTP polling
+
+PR [#30](https://github.com/rmems/Theseus-Quarry/pull/30) (RM-1472, `71c2aa2`)
+moved every miner and node HTTP read behind `sources/http_poll/`:
+
+- **Two clients.** Miner APIs use a `reqwest` client with a 2 s timeout
+  (`CLIENT_REQUEST_TIMEOUT`). Node RPC uses a separate client with the same
+  timeout and **redirects disabled**, so a loopback node cannot send the next
+  request to another host.
+- **Body cap.** Responses larger than 1 MiB (`MAX_RESPONSE_BODY_BYTES`) are
+  rejected before JSON parsing, by `Content-Length` or while streaming.
+- **Content type.** A `Content-Type` that is present must be `application/json`
+  or `*+json`; a missing one is allowed if the body parses as a JSON object.
+  Bodies that are not a JSON object are skipped.
+- **Per-tick probe budget.** Adapters that make several requests in a row
+  (Monero node, Quai node, OneZeroMiner) share a `ProbeBudget` of
+  `TELEMETRY_INTERVAL - 500 ms`; each request gets the smaller of the remaining
+  budget and 2 s, and stops when the budget runs out.
+- **Typed skips.** A failed read is logged as `HTTP poll skipped` with a class
+  (`http_send`, `http_status`, `wrong_content_type`, `oversize_body`,
+  `invalid_json`, `not_json_object`). Connection and status failures log at
+  debug; the others log at warn. The source is skipped for that tick, not
+  written as zeros.
+- **Loopback-only node URLs.** `--node-rpc-loopback-only` /
+  `NODE_RPC_LOOPBACK_ONLY` (default `true`) requires node RPC/API URLs to
+  target `127.0.0.1`, `localhost`, or `::1`. A URL that fails the check (or
+  cannot take the API path) disables only that node source with an error log;
+  the GPU governor and miner polls keep running. Setting it to `false` logs a
+  warning and allows any host.
+- **Query strings kept.** Dynex `/getheight` and Qubic `/tick-info` are appended
+  to the URL path, so a base like `http://host?token=abc` keeps its query.
+
+Tests in `sources/http_poll/tests.rs` use wiremock for oversize, slow, and
+wrong-content-type responses.
+
+Sources: [sources/http_poll/mod.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/http_poll/mod.rs), [fetch.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/http_poll/fetch.rs), [budget.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/http_poll/budget.rs), [loopback.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/http_poll/loopback.rs), [skip.rs](https://github.com/rmems/Theseus-Quarry/blob/71c2aa2/crates/telemetry-collector/src/sources/http_poll/skip.rs)
 
 ## GPU safety scheduler
 

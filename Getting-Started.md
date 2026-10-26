@@ -61,8 +61,10 @@ cargo run -p telemetry-collector
 
 Useful flags (each also reads the env var shown): `--interval`
 (`TELEMETRY_INTERVAL`, default 5 s), `--thermal-throttle` / `--thermal-emergency`
-(`THERMAL_THROTTLE_C` 80, `THERMAL_EMERGENCY_C` 90), and `--governed-miners`
-(`GOVERNED_MINERS`). The collector reads its settings from flags and environment
+(`THERMAL_THROTTLE_C` 80, `THERMAL_EMERGENCY_C` 90), `--governed-miners`
+(`GOVERNED_MINERS`), and `--node-rpc-loopback-only` (`NODE_RPC_LOOPBACK_ONLY`,
+default `true`; node URLs must point at loopback, added in
+[#30](https://github.com/rmems/Theseus-Quarry/pull/30)). The collector reads its settings from flags and environment
 variables only, so export them (for example via `scripts/load-env.sh`) before
 running it. See [Architecture](Architecture) for every endpoint and default.
 

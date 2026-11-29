@@ -1,6 +1,8 @@
 # Theseus-Quarry Wiki
 
-![Theseus-Quarry banner](images/banner.jpg)
+![A quarry of layered data blocks under a calm monitoring station, a shallow separated seam routes bounded telemetry into tidy trays](assets/wiki-cover.png)
+
+*Wiki cover illustration by Codex (OpenAI).*
 
 [![DeepWiki](https://deepwiki.com/badge.svg)](https://app.devin.ai/org/your-organization-d33af45a/wiki/rmems/Theseus-Quarry?branch=main)
 
